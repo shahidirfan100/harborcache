@@ -178,7 +178,7 @@ jobs:
           php tests/codec-signature.php
           php tests/key-builder.php
           php tests/security-guards.php
-          wp core download --version="${{ matrix.wp }}" --path="$WP_ROOT"
+          wp core download --version="${{ matrix.wp || '7.2' }}" --path="$WP_ROOT"
           wp config create --path="$WP_ROOT" --dbname=harborcache --dbuser=root --dbpass=local-ci-only --dbhost=127.0.0.1:3306
           wp config set DISABLE_WP_CRON true --raw --path="$WP_ROOT"
           wp core install --path="$WP_ROOT" --url=http://localhost --title='HarborCache CI' --admin_user=ci --admin_password=ci-disposable-only --admin_email=ci@example.org --skip-email
@@ -284,7 +284,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: linux-php-${{ matrix.php }}-redis-${{ matrix.redis }}-wp-${{ matrix.wp }}
+          name: linux-php-${{ matrix.php }}-redis-${{ matrix.redis }}-wp-${{ matrix.wp || '7.2' }}
           path: evidence/
 
   integrations:

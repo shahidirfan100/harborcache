@@ -2,7 +2,7 @@
 Contributors: shahidirfan100
 Tags: redis, caching, performance, diagnostics
 Requires at least: 6.6
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
 Stable tag: 1.9.1
 License: GPL-3.0-only
