@@ -2,9 +2,9 @@
 Contributors: shahidirfan100
 Tags: redis, caching, performance, diagnostics
 Requires at least: 6.6
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.9.1
+Stable tag: 1.9.2
 License: GPL-3.0-only
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -13,6 +13,12 @@ Persistent Redis object caching with scoped invalidation, local analytics, conne
 == Description ==
 
 HarborCache provides persistent Redis object caching with a dashboard, local analytics, connection settings and scoped cache controls. It was developed around the day-to-day needs of the author's websites, with its own administration and cache-management workflow.
+
+= Video walkthrough =
+
+Test your Redis connection and confirm WordPress is using the object-cache drop-in.
+
+https://www.youtube.com/watch?v=2w0cUFgsH9Q
 
 It requires a separately operated Redis server. No account, subscription or license key is required. Request analytics stay in your configured Redis namespace. External tracing is disabled by default. See docs/FEATURES.md for implemented behavior, verified configurations and deployment acceptance gates.
 
@@ -76,6 +82,10 @@ Configure a distinct prefix and retire the previous drop-in through its owning p
 7. WordPress dashboard widget.
 
 == Changelog ==
+
+= 1.9.2 =
+* Verified compatibility with WordPress 7.2 and added a Redis setup walkthrough.
+* Removed unused internal cache state and a private helper without changing the cache format.
 
 = 1.9.1 =
 * Accept a request-header namespace only when it is a slug, so a cache prefix cannot carry glob or separator characters.

@@ -1,6 +1,6 @@
 # HarborCache – Object Cache with Redis
 
-Persistent Redis object caching for WordPress, with scoped invalidation, connection management, sampled analytics, diagnostics and a dashboard statistics widget. Current release build: **1.6.1**.
+Persistent Redis object caching for WordPress, with scoped invalidation, connection management, sampled analytics, diagnostics and a dashboard statistics widget. See [GitHub Releases](https://github.com/shahidirfan100/harborcache/releases) for the latest installable package.
 
 HarborCache brings connection settings, local analytics, scoped invalidation and recovery controls into one administration workflow. It was developed around the day-to-day needs of the author's websites and continues as a separate project with its own interface and development direction.
 
@@ -8,7 +8,7 @@ HarborCache brings connection settings, local analytics, scoped invalidation and
 
 ## Install
 
-Install the [1.9.1 ZIP](dist/harborcache-1.9.1.zip) on an isolated staging site under Plugins → Add New → Upload Plugin. GitHub's source archive includes development documentation and media; use the installable ZIP for WordPress.
+Install the plugin ZIP from [GitHub Releases](https://github.com/shahidirfan100/harborcache/releases/latest) on an isolated staging site under Plugins → Add New → Upload Plugin. GitHub's source archive includes development documentation and media; use the installable ZIP for WordPress.
 
 Requires WordPress 6.6+, PHP 7.4+ and a separately operated Redis service. Disable the existing cache manager through its own controls first. Configure a distinct prefix in Settings → HarborCache, save the connection and enable caching. HarborCache refuses to overwrite another plugin's drop-in. Verify connection status and Site Health before using it on production.
 
