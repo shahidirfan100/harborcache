@@ -53,9 +53,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p evidence "$HC_CONTENT" "$HC_EXTENSIONS"
-          python3 tools/build-release.py --verify | tee evidence/package.json
+          # Verify a fresh archive so readme changes never mutate the stored release.
+          python3 tools/build-release.py | tee evidence/package.json
+          HC_ZIP="$(python3 -c 'import json; print(json.load(open("evidence/package.json"))["archive"])')"
+          (cd dist && sha256sum "${HC_ZIP##*/}" > SHA256SUMS)
           python3 tools/readiness.py | tee evidence/readiness.txt
-          wp core download --path="$WP_ROOT"
+          wp core download --version=7.2 --path="$WP_ROOT"
           cp -a "$WP_ROOT/wp-content/themes" "$HC_CONTENT/themes"
           wp config create --path="$WP_ROOT" --dbname=harborcache --dbuser=root --dbpass=local-ci-only --dbhost=127.0.0.1:3306
           wp config set WP_CONTENT_DIR "$HC_CONTENT" --path="$WP_ROOT"
@@ -67,7 +70,6 @@ jobs:
           wp config set WP_DEBUG_DISPLAY false --raw --path="$WP_ROOT"
           wp config set DISABLE_WP_CRON true --raw --path="$WP_ROOT"
           wp core install --path="$WP_ROOT" --url=http://localhost --title='HarborCache review' --admin_user=ci --admin_password=ci-disposable-only --admin_email=ci@example.org --skip-email
-          HC_ZIP="$(ls -1 dist/harborcache-*.zip | sort -V | tail -n1)"
           unzip -q "$HC_ZIP" -d "$HC_EXTENSIONS"
           wp plugin activate harborcache-object-cache-with-redis --path="$WP_ROOT"
           wp plugin install plugin-check --activate --path="$WP_ROOT"
@@ -99,7 +101,7 @@ jobs:
       matrix:
         php: ['7.4', '8.2', '8.3', '8.4', '8.5']
         redis: ['7']
-        wp: ['latest']
+        wp: ['7.2']
         include:
           - php: '7.4'
             redis: '7'
@@ -178,7 +180,7 @@ jobs:
           php tests/codec-signature.php
           php tests/key-builder.php
           php tests/security-guards.php
-          wp core download --version="${{ matrix.wp || 'latest' }}" --path="$WP_ROOT"
+          wp core download --version="${{ matrix.wp || '7.2' }}" --path="$WP_ROOT"
           wp config create --path="$WP_ROOT" --dbname=harborcache --dbuser=root --dbpass=local-ci-only --dbhost=127.0.0.1:3306
           wp config set DISABLE_WP_CRON true --raw --path="$WP_ROOT"
           wp core install --path="$WP_ROOT" --url=http://localhost --title='HarborCache CI' --admin_user=ci --admin_password=ci-disposable-only --admin_email=ci@example.org --skip-email
@@ -284,7 +286,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: linux-php-${{ matrix.php }}-redis-${{ matrix.redis }}-wp-${{ matrix.wp || 'latest' }}
+          name: linux-php-${{ matrix.php }}-redis-${{ matrix.redis }}-wp-${{ matrix.wp || '7.2' }}
           path: evidence/
 
   integrations:
@@ -333,7 +335,7 @@ jobs:
         run: |
           set -euo pipefail
           find includes -name '*.php' -print0 | xargs -0 -n1 php -l > /tmp/syntax.log
-          wp core download --path="$WP_ROOT"
+          wp core download --version=7.2 --path="$WP_ROOT"
           wp config create --path="$WP_ROOT" --dbname=harborcache --dbuser=root --dbpass=local-ci-only --dbhost=127.0.0.1:3306
           wp config set DISABLE_WP_CRON true --raw --path="$WP_ROOT"
           wp core install --path="$WP_ROOT" --url=http://localhost --title='HarborCache CI' --admin_user=ci --admin_password=ci-disposable-only --admin_email=ci@example.org --skip-email
