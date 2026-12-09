@@ -26,7 +26,6 @@ FORBIDDEN = (
     b"Pro-lane",
 )
 DEV_DIRS = ("tests/", "tools/", "media/", "dist/", ".github/", ".git/")
-DEV_DOCS = re.compile(r"docs/(VALIDATION-|COMPARISON-|RELEASE-|PERFORMANCE-|DESIGN-REVIEW-|ARCHITECTURE-|NAME-REVIEW|ACCEPTANCE|PUBLICATION)")
 README_SECTIONS = ("== Description ==", "== Installation ==", "== Frequently Asked Questions ==", "== Screenshots ==", "== Changelog ==", "== Upgrade Notice ==")
 
 
@@ -87,7 +86,7 @@ def main():
         names = archive.namelist()
         checks.append(("ZIP has one top-level folder", all(name.startswith(SLUG + "/") for name in names)))
         checks.append(("ZIP has no development directories", not any(re.search(r"(^|/)(tests|tools|media|dist|\.github|\.git)/", name) for name in names)))
-        checks.append(("ZIP has no development docs", not any(DEV_DOCS.search(name) for name in names)))
+        checks.append(("ZIP has no repository docs", not any(name.startswith(SLUG + "/docs/") for name in names)))
         checks.append(("ZIP has no Markdown docs", not any(name.endswith(".markdown") for name in names)))
         for required in ("harborcache.php", "readme.txt", "LICENSE.md", "uninstall.php", "includes/object-cache.php", "includes/class-key-builder.php"):
             checks.append((f"ZIP contains {required}", f"{SLUG}/{required}" in names))
