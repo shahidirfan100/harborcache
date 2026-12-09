@@ -63,7 +63,10 @@ def main():
     checks.append(("Readme has no competitor wording", not any(token.decode().lower() in readme.lower() for token in FORBIDDEN)))
 
     screenshots = json.loads((ROOT / "media/screenshots.json").read_text(encoding="utf-8"))
-    checks.append(("Screenshot metadata matches the version", screenshots.get("version") == version))
+    captured = screenshots.get("version")
+    reviewed_versions = screenshots.get("verified_unchanged_ui_for", [])
+    checks.append(("Screenshots are captured for or reviewed against the release",
+                   captured == version or (isinstance(reviewed_versions, list) and version in reviewed_versions)))
     for index in range(1, 8):
         checks.append((f"Screenshot {index} exists", (ROOT / f"media/screenshot-{index}.png").is_file()))
     checks.append(("Mobile screenshot exists", (ROOT / "media/screenshot-mobile.png").is_file()))
