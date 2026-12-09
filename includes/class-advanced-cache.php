@@ -42,7 +42,6 @@ class HarborCache_Advanced_Cache extends WP_Object_Cache {
 	private $ch_prefetching = false;
 	private $ch_option_snapshots = array();
 	private $ch_reconnecting = false;
-	private $ch_initializing = true;
 	private $ch_key_builder;
 	private $ch_single;
 	private $ch_observe;
@@ -98,7 +97,6 @@ class HarborCache_Advanced_Cache extends WP_Object_Cache {
 			add_action( 'wp_loaded', array( $this, 'prefetch_request' ) );
 			add_action( 'shutdown', array( $this, 'save_prefetch' ) );
 		}
-		$this->ch_initializing = false;
 	}
 
 	protected function handle_exception( $exception ) {
@@ -361,11 +359,6 @@ class HarborCache_Advanced_Cache extends WP_Object_Cache {
 	public function add_non_persistent_groups( $groups ) {
 		parent::add_non_persistent_groups( $groups );
 		if ( $this->ch_key_builder ) { $this->ch_key_builder->reset(); }
-	}
-
-	/** True while the serializer, compression, split, client and WordPress version match the cached layout. */
-	private function ch_layout_current() {
-		return null !== $this->ch_key_builder && $this->ch_key_builder->layout_current();
 	}
 
 	/** Fallback for ignored groups: the inherited key format, still prefixed by the active drop-in. */
