@@ -110,3 +110,9 @@ Implement `design.md` as a CSS-first refresh. Keep the existing markup and JavaS
 ## Release gates
 
 Every release: 13 offline suites, PHP lint, 14-job matrix, Plugin Check on the exact ZIP, source/ZIP parity, updated validation record, and a clean readme with no third-party product comparison. WordPress.org submission follows those gates. Performance claims follow `docs/PERFORMANCE-PLAN.md`.
+
+## WordPress 7.2 compatibility and next audit priority
+
+[Redis Object Cache](https://wordpress.org/plugins/redis-cache/): Redis Object Cache exposes connection status and diagnostics. Prioritize comparing graceful Redis disconnect/recovery and multisite key isolation with the existing acceptance suite; publish latency only from repeatable benchmarks.
+
+Keep WordPress compatibility claims tied to the exact release and checkout exercised by GitHub Actions. Runtime, security, and performance evidence should be reported separately.
