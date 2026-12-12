@@ -1,6 +1,36 @@
 # HarborCache roadmap
 
-Current release: 1.9.1 (architecture foundation plus security hardening). Source of truth for behavior: `docs/FEATURES.md`; design rules: `design.md`; audit record: `docs/DESIGN-REVIEW-1.6.1.md`; performance protocol: `docs/PERFORMANCE-PLAN.md`.
+## WordPress.org priorities for 12 December 2026
+
+GitHub readme stable tag **1.9.2**. [Directory snapshot](https://wordpress.org/plugins/harborcache-object-cache-with-redis/) **1.9.2**, fewer than 10 active installations.
+
+Give Redis operators evidence about which site and cache scope an action affects. A client list alone offers little reason to switch.
+
+### Alternatives a user might consider
+
+| Directory listing | Documented workflow | Active installs |
+| --- | --- | --- |
+| [Listing](https://wordpress.org/plugins/redis-cache/) | Redis Object Cache supports several Redis clients, replication and diagnostics. | 500,000+ |
+| [Listing](https://wordpress.org/plugins/w3-total-cache/) | W3 Total Cache covers multiple cache layers, including object caching. | 800,000+ |
+
+These are published descriptions and rounded install bands observed on the review date. They do not measure search position or comparative performance.
+
+### Next two decisions
+
+1. **First release check** — Replace the initial submission task with a directory ZIP install and upgrade check. Run a two-site flush and reconnect drill. Require the unrelated site to keep its test keys.
+2. **Next milestone** — On the same runner, compare CPU, cold writes and bulk reads with a pinned reference. Preserve the existing 2% CPU and 1.1× bulk limits. Require a restart test before documenting Relay recovery.
+
+### Listing experiment
+
+- **Proposed short description** — Manage a Redis object cache with scoped invalidation, local diagnostics and connection checks for WordPress.
+- **First screenshot** — Show a two-site setup with the selected scope, connection state and before/after cache checks. Hide endpoints and secrets.
+- **FAQ to answer** — What does a site flush affect on a shared Redis server?
+
+Record the first 20 WordPress.org results for “Redis object cache multisite diagnostics” in the same locale each week for eight weeks. Record absence as outside the first 20. Keep the slug fixed. Compare four weeks before and after the description change, log release dates and track the public install band. Treat 10+ active installs as a planning target, not a prediction. If visibility improves without a band change, observe five first-time users attempting the pictured task before adding features.
+
+## Previous plan and supporting evidence
+
+Historical baseline: 1.9.1 (architecture foundation plus security hardening). Source of truth for behavior: `docs/FEATURES.md`; design rules: `design.md`; audit record: `docs/DESIGN-REVIEW-1.6.1.md`; performance protocol: `docs/PERFORMANCE-PLAN.md`.
 
 ## Principles
 
@@ -41,7 +71,7 @@ Current release: 1.9.1 (architecture foundation plus security hardening). Source
 
 ## Performance and maturity gate
 
-Our own harness is the only performance source. Product docs do not name or compare third-party products.
+Our own harness is the only performance source. Keep competitor comparisons in the development roadmap and out of distributed product documentation.
 
 Targets for the next releases:
 
@@ -78,7 +108,7 @@ Acceptance: bulk-100 within 1.1x the current HarborCache median; CPU/cold/write 
 - Meet the performance table above or mark the missing target unsupported.
 - Add cluster/Sentinel failover tests and a multi-server, mixed-version deployment runbook.
 - Publish the benchmark artifacts (the thresholds and paired gate landed in 1.9.0).
-- Submit to WordPress.org, publish the host integration guide and support policy, and provide an importer for existing Redis cache installations.
+- Verify the existing WordPress.org download, publish the host integration guide and support policy, and provide an importer for existing Redis cache installations.
 
 Acceptance: same-harness results published; targets met or explicitly unsupported; clean WordPress.org review; install-from-directory smoke test; no regression beyond 1% on the harness.
 
@@ -110,9 +140,3 @@ Implement `design.md` as a CSS-first refresh. Keep the existing markup and JavaS
 ## Release gates
 
 Every release: 13 offline suites, PHP lint, 14-job matrix, Plugin Check on the exact ZIP, source/ZIP parity, updated validation record, and a clean readme with no third-party product comparison. WordPress.org submission follows those gates. Performance claims follow `docs/PERFORMANCE-PLAN.md`.
-
-## WordPress 7.2 compatibility and next audit priority
-
-[Redis Object Cache](https://wordpress.org/plugins/redis-cache/): Redis Object Cache exposes connection status and diagnostics. Prioritize comparing graceful Redis disconnect/recovery and multisite key isolation with the existing acceptance suite; publish latency only from repeatable benchmarks.
-
-Keep WordPress compatibility claims tied to the exact release and checkout exercised by GitHub Actions. Runtime, security, and performance evidence should be reported separately.
