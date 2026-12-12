@@ -80,6 +80,7 @@ jobs:
               if any(c in name for c in ("\\",":","\n","\r")):
                   sys.exit("Unsafe distribution filename")
               if re.match(r"^(roadmap|plan|design-review|architecture|audit|acceptance|validation|publication|name-review|performance-plan|testing|concepts_brief)([.\-_]|$)",base): return None
+              if len(parts)>1 and base.endswith((".md",".markdown")) and not re.match(r"^(license|licence|copying|notice)([.-]|$)",base): return None
               if base.endswith((".map",".ps1",".sh",".zip",".bak")) or base=="readme.md": return None
               legal=len(parts)==1 and re.match(r"^(license|licence|copying|notice)([.-]|$)",base)
               return name if name in fixed or parts[0] in dirs or legal else None

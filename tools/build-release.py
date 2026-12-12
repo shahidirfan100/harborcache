@@ -27,9 +27,8 @@ def main():
     dropin = (ROOT / "includes/object-cache.php").read_text(encoding="utf-8")
     assert f"Version: {version}\n" in dropin
     patterns = [line.strip().lstrip("/") for line in (ROOT / ".distignore").read_text().splitlines() if line.strip() and not line.startswith("#")]
-    runtime_roots = {"assets", "docs", "includes", "languages", "vendor"}
+    runtime_roots = {"assets", "includes", "languages", "vendor"}
     root_files = {"harborcache.php", "uninstall.php", "readme.txt", "LICENSE.md", "composer.json"}
-    user_guides = {"ADVANCED.md", "CONFIGURATION.md", "DEPLOYMENT.md", "FEATURES.md", "REST-API.md", "SECURITY.md", "SOURCE.md"}
     included = []
     for path in sorted(ROOT.rglob("*")):
         rel = path.relative_to(ROOT).as_posix()
@@ -38,14 +37,13 @@ def main():
         if not path.is_file():
             continue
         assert path.parts[len(ROOT.parts)] in runtime_roots or rel in root_files, f"Unexpected distribution location: {rel}"
-        assert not rel.startswith("docs/") or path.name in user_guides, f"Unexpected user documentation: {rel}"
         assert not path.is_symlink(), f"Symlink in distribution: {rel}"
         assert path.suffix.lower() in {".php", ".js", ".css", ".txt", ".md", ".json", ".xml", ".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".pot", ".po", ".mo", ".map"} or path.name in {"LICENSE", "COPYING"}, f"Unexpected distribution file: {rel}"
         included.append((path, rel))
     names = {rel for _, rel in included}
     for required in ["harborcache.php", "readme.txt", "LICENSE.md", "vendor/predis/predis/LICENSE", "vendor/colinmollenhour/credis/LICENSE", "includes/ch-paths.php", "includes/ch-namespace.php"]:
         assert required in names, f"Missing runtime or license file: {required}"
-    assert not any(rel.endswith(".markdown") or rel.startswith(("tests/", "tools/", "media/", "dist/", ".git")) or re.search(r"docs/(NAME-REVIEW|RELEASE-|VALIDATION-|COMPARISON-)", rel) for rel in names)
+    assert not any(rel.endswith(".markdown") or rel.startswith(("docs/", "tests/", "tools/", "media/", "dist/", ".git")) for rel in names)
     # Keep the installable plugin free of another commercial product's identity.
     forbidden = (b"objectcache.pro", b"Object Cache Pro", b"RedisCachePro")
     for path, rel in included:
