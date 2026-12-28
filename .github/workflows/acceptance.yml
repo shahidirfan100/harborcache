@@ -2,10 +2,8 @@ name: Linux acceptance
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['**.php', 'assets/**', 'tests/**', 'tools/**', '.distignore', 'dist/**', 'readme.txt', '.github/workflows/acceptance.yml', '.github/workflows/screenshots.yml']
   push:
     branches: [main, 'codex/**']
-    paths: ['**.php', 'assets/**', 'tests/**', 'tools/**', '.distignore', 'dist/**', 'readme.txt', '.github/workflows/acceptance.yml', '.github/workflows/screenshots.yml']
 permissions:
   contents: read
 jobs:
