@@ -32,13 +32,16 @@ const browser = await chromium.launch();
 const failures = [];
 const consoleErrors = [];
 const pageErrors = [];
+const networkErrors = [];
+const networkEvents = [];
+const timing = [];
 const captures = [];
 
 const reducedMotion = `
   *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
 `;
 
-async function newContext(viewport, mobile = false) {
+async function newContext(viewport, mobile = false, login = user) {
   const context = await browser.newContext({
     viewport,
     deviceScaleFactor: 1,
@@ -47,22 +50,40 @@ async function newContext(viewport, mobile = false) {
     reducedMotion: 'reduce',
     colorScheme: 'light',
   });
+  await context.tracing.start({ screenshots: true, snapshots: true, sources: false });
   const page = await context.newPage();
+  const session = await context.newCDPSession(page);
+  await session.send('Network.enable');
+  const urls = new Map();
+  session.on('Network.requestWillBeSent', ({ requestId, request }) => urls.set(requestId, request.url));
+  session.on('Network.responseReceived', ({ response, type }) => {
+    if (response.status >= 400) networkErrors.push({ url: response.url, status: response.status, type });
+  });
+  session.on('Network.loadingFailed', ({ requestId, errorText, canceled, type }) => {
+    const failure = { url: urls.get(requestId), error: errorText, type, canceled: Boolean(canceled) };
+    networkEvents.push(failure);
+    // A canceled frame navigation is expected when leaving a page; other failures are not.
+    if (!(canceled && type === 'Document' && errorText === 'net::ERR_ABORTED')) networkErrors.push(failure);
+  });
   page.setDefaultTimeout(30000);
   page.on('console', (message) => {
     if (message.type() !== 'error') return;
     const text = message.text();
-    if (/Failed to load resource/i.test(text)) return;
-    if (/favicon\.ico/i.test(text)) return;
     consoleErrors.push(text);
   });
   page.on('pageerror', (error) => pageErrors.push(error.message));
+  if (login === null) return { context, page };
   await page.goto(`${base}/wp-login.php`, { waitUntil: 'domcontentloaded' });
-  await page.fill('#user_login', user);
+  await page.fill('#user_login', login);
   await page.fill('#user_pass', pass);
   await page.click('#wp-submit');
   await page.waitForURL(/wp-admin/, { timeout: 30000 });
   return { context, page };
+}
+
+async function finish(ctx, filename) {
+  await ctx.tracing.stop({ path: path.join(out, filename) });
+  await ctx.close();
 }
 
 function reseedMetrics() {
@@ -96,6 +117,13 @@ async function capture(page, { file, view, url, selector, minWidth }) {
   const destination = path.join(out, file);
   await target.screenshot({ path: destination, animations: 'disabled' });
   const size = await pngSize(destination);
+  const perf = await page.evaluate(() => {
+    const nav = performance.getEntriesByType('navigation')[0];
+    return { loadMs: nav?.loadEventEnd, ttfbMs: nav ? nav.responseStart - nav.requestStart : null,
+      resourceCount: performance.getEntriesByType('resource').length };
+  });
+  if (perf.loadMs > 15000) failures.push(`${file} took over 15 seconds on the isolated fixture`);
+  timing.push({ file, ...perf });
   const layout = await page.evaluate(() => ({
     viewport: window.innerWidth,
     document: document.documentElement.scrollWidth,
@@ -106,6 +134,7 @@ async function capture(page, { file, view, url, selector, minWidth }) {
   captures.push({ file, view, url, selector: selector || 'page', minWidth, ...size, viewport: page.viewportSize() });
 }
 
+try {
 const desktop = await newContext({ width: 1440, height: 1000 });
 const { page } = desktop;
 
@@ -114,13 +143,17 @@ if (warm) {
   for (let pass = 0; pass < 2; pass++) {
     for (const view of views) {
       await page.goto(pageUrl(view), { waitUntil: 'load' });
-      await page.waitForTimeout(150);
+      await page.waitForLoadState('networkidle', { timeout: 10000 });
     }
     await page.goto(`${admin}/index.php`, { waitUntil: 'load' });
-    await page.waitForTimeout(150);
+    await page.waitForLoadState('networkidle', { timeout: 10000 });
   }
-  await desktop.context.close();
+  await finish(desktop.context, 'warm-trace.zip');
   await browser.close();
+  if (pageErrors.length || consoleErrors.length || networkErrors.length) {
+    await writeFile(path.join(out, 'warm-errors.json'), JSON.stringify({ pageErrors, consoleErrors, networkErrors }, null, 2));
+    process.exit(1);
+  }
   console.log('PASS warm pass complete');
   process.exit(0);
 }
@@ -168,7 +201,7 @@ await page.locator('#harborcache_status').scrollIntoViewIfNeeded();
 await settle(page);
 await capture(page, { file: 'screenshot-7.png', view: 'dashboard widget', url: `${admin}/index.php`, selector: '#harborcache_status', minWidth: 500 });
 
-await desktop.context.close();
+await finish(desktop.context, 'desktop-trace.zip');
 
 const mobile = await newContext({ width: 375, height: 812 }, true);
 const mobilePage = mobile.page;
@@ -191,7 +224,7 @@ await settle(mobilePage);
 await mobilePage.locator('#ch-test-form button[type="submit"]').click();
 await mobilePage.locator('#ch-probe-result .ch-probe').waitFor({ state: 'visible' });
 const probeText = (await mobilePage.locator('#ch-probe-result .ch-probe').innerText()).trim();
-if (!/connected|not ready|not connected/i.test(probeText)) failures.push('Test saved connection did not render a result');
+if (!/connected/i.test(probeText) || /not connected|not ready/i.test(probeText)) failures.push('Test saved connection did not render a result');
 
 await mobilePage.getByRole('button', { name: 'Run cache self-test' }).click();
 await mobilePage.waitForURL(/view=overview/, { timeout: 15000 });
@@ -212,7 +245,31 @@ if (!focusTrail.some((item) => ['A', 'BUTTON', 'INPUT', 'SELECT'].includes(item.
   failures.push('Keyboard focus did not reach an interactive control');
 }
 
-await mobile.context.close();
+await finish(mobile.context, 'mobile-trace.zip');
+
+for (const viewport of [{ width: 1024, height: 800 }, { width: 782, height: 900 }, { width: 375, height: 812 }]) {
+  const ctx = await newContext(viewport, viewport.width === 375);
+  for (const view of ['overview', 'analytics', 'connection', 'cache', 'diagnostics']) {
+    await ctx.page.goto(pageUrl(view), { waitUntil: 'load' });
+    await settle(ctx.page);
+    await capture(ctx.page, { file: `qa-${viewport.width}-${view}.png`, view, url: pageUrl(view), selector: '#harborcache', minWidth: 250 });
+  }
+  await ctx.page.goto(`${admin}/index.php`, { waitUntil: 'load' });
+  await settle(ctx.page);
+  await capture(ctx.page, { file: `qa-${viewport.width}-widget.png`, view: 'dashboard widget', url: `${admin}/index.php`, selector: '#harborcache_status', minWidth: 250 });
+  await finish(ctx.context, `qa-${viewport.width}-trace.zip`);
+}
+
+const anonymous = await newContext({ width: 375, height: 812 }, true, null);
+await anonymous.page.goto(base, { waitUntil: 'load' });
+if (await anonymous.page.locator('link[href*="harborcache"],script[src*="harborcache"]').count()) failures.push('HarborCache admin assets load on the public front page');
+await finish(anonymous.context, 'anonymous-trace.zip');
+
+// Expected capability denial is checked with an API request, not hidden from the browser log.
+const subscriber = await newContext({ width: 1024, height: 800 }, false, 'ci-subscriber');
+const denied = await subscriber.context.request.get(pageUrl('connection'));
+if (denied.status() !== 403) failures.push(`Subscriber settings access returned HTTP ${denied.status()}, expected 403`);
+await finish(subscriber.context, 'subscriber-trace.zip');
 await browser.close();
 
 for (const shot of captures) {
@@ -229,6 +286,9 @@ const summary = {
   deviceScaleFactor: 1,
   javascriptErrors: pageErrors,
   consoleErrors,
+  networkErrors,
+  networkEvents,
+  timing,
   failures,
   files: captures,
 };
@@ -241,8 +301,18 @@ for (const shot of captures) {
 if (pageErrors.length || consoleErrors.length) {
   console.log(`console errors: ${consoleErrors.length}, page errors: ${pageErrors.length}`);
 }
-if (failures.length || pageErrors.length) {
-  console.error(failures.join('\n'));
+if (failures.length || pageErrors.length || consoleErrors.length || networkErrors.length) {
+  console.error(JSON.stringify({ failures, pageErrors, consoleErrors, networkErrors }, null, 2));
   process.exit(1);
 }
 console.log('PASS listing screenshots captured');
+} catch (error) {
+  failures.push(String(error.stack || error));
+  for (const [index, context] of browser.contexts().entries()) {
+    await context.tracing.stop({ path: path.join(out, `failure-${index}.zip`) }).catch(() => {});
+  }
+  await writeFile(path.join(out, 'failure-report.json'), JSON.stringify({ failures, networkErrors, networkEvents, pageErrors, consoleErrors, timing, captures }, null, 2));
+  await browser.close();
+  console.error(error);
+  process.exitCode = 1;
+}

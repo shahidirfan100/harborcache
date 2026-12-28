@@ -2,6 +2,14 @@ name: Capture listing screenshots
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      php:
+        type: string
+        default: '8.3'
+      wp:
+        type: string
+        default: '7.2'
   push:
     branches: [screenshots]
 
@@ -35,7 +43,7 @@ jobs:
 
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: ${{ inputs.php || '8.3' }}
           extensions: mysqli, redis, igbinary
           coverage: none
           tools: wp-cli
@@ -45,13 +53,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$HC_OUT"
-          python3 tools/build-release.py --verify
-          wp core download --path="$WP_ROOT"
+          python3 tools/build-release.py | tee "$HC_OUT/package.json"
+          wp core download --version="${{ inputs.wp || '7.2' }}" --path="$WP_ROOT"
           wp config create --path="$WP_ROOT" --dbname=harborcache --dbuser=root --dbpass=local-ci-only --dbhost=127.0.0.1:3306
-          wp config set WP_DEBUG false --raw --path="$WP_ROOT"
+          wp config set WP_DEBUG true --raw --path="$WP_ROOT"
+          wp config set WP_DEBUG_LOG true --raw --path="$WP_ROOT"
+          wp config set WP_DEBUG_DISPLAY false --raw --path="$WP_ROOT"
           wp config set DISABLE_WP_CRON true --raw --path="$WP_ROOT"
           wp core install --path="$WP_ROOT" --url="$HC_BASE_URL" --title='HarborCache demo' --admin_user="$HC_ADMIN_USER" --admin_password="$HC_ADMIN_PASS" --admin_email=ci@example.org --skip-email
-          HC_ZIP="$(ls -1 dist/harborcache-*.zip | sort -V | tail -n1)"
+          wp option update show_avatars 0 --path="$WP_ROOT"
+          wp user create ci-subscriber subscriber@example.org --role=subscriber --user_pass=ci-disposable-only --path="$WP_ROOT"
+          HC_ZIP="$(python3 -c 'import json; print(json.load(open("media-capture/package.json"))["archive"])')"
           unzip -q "$HC_ZIP" -d "$WP_ROOT/wp-content/plugins"
           cp tests/screenshot-config.php "$WP_ROOT/wp-content/harborcache-config.php"
           wp plugin activate harborcache-object-cache-with-redis --path="$WP_ROOT"
@@ -65,6 +77,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if test -e "$WP_ROOT/wp-content/debug.log"; then mv "$WP_ROOT/wp-content/debug.log" "$HC_OUT/setup-debug.log"; fi
           PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8080 -t "$WP_ROOT" > /tmp/php-server.log 2>&1 &
           for attempt in $(seq 1 30); do
             if curl -fsS "$HC_BASE_URL/wp-login.php" > /dev/null; then exit 0; fi
@@ -110,10 +123,19 @@ jobs:
         if: always()
         shell: bash
         run: |
-          if test -s /tmp/php-server.log; then tail -n 40 /tmp/php-server.log; fi
+          set -euo pipefail
+          mkdir -p "$HC_OUT"
+          cp /tmp/php-server.log "$HC_OUT/php-server.log" 2>/dev/null || true
+          if test -e "$WP_ROOT/wp-content/debug.log"; then
+            cp "$WP_ROOT/wp-content/debug.log" "$HC_OUT/debug.log"
+          fi
+          touch "$HC_OUT/php-server.log" "$HC_OUT/debug.log"
+          if grep -Ei "PHP (Fatal error|Parse error|Warning|Notice|Deprecated)|Uncaught (Error|Exception)|WordPress database error" "$HC_OUT/php-server.log" "$HC_OUT/debug.log"; then
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: listing-screenshots
+          name: listing-screenshots-php-${{ inputs.php || '8.3' }}-wp-${{ inputs.wp || '7.2' }}
           path: media-capture/
