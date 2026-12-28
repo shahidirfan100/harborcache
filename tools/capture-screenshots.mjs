@@ -36,6 +36,7 @@ const networkErrors = [];
 const networkEvents = [];
 const timing = [];
 const captures = [];
+const navigationIntent = new WeakMap();
 
 const reducedMotion = `
   *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
@@ -55,15 +56,17 @@ async function newContext(viewport, mobile = false, login = user) {
   const session = await context.newCDPSession(page);
   await session.send('Network.enable');
   const urls = new Map();
+  const intent = { navigating: false, closing: false };
+  navigationIntent.set(page, intent);
   session.on('Network.requestWillBeSent', ({ requestId, request }) => urls.set(requestId, request.url));
   session.on('Network.responseReceived', ({ response, type }) => {
     if (response.status >= 400) networkErrors.push({ url: response.url, status: response.status, type });
   });
   session.on('Network.loadingFailed', ({ requestId, errorText, canceled, type }) => {
     const failure = { url: urls.get(requestId), error: errorText, type, canceled: Boolean(canceled) };
-    networkEvents.push(failure);
-    // A canceled frame navigation is expected when leaving a page; other failures are not.
-    if (!(canceled && type === 'Document' && errorText === 'net::ERR_ABORTED')) networkErrors.push(failure);
+    const expected = Boolean(canceled && errorText === 'net::ERR_ABORTED' && (intent.navigating || intent.closing));
+    networkEvents.push({ ...failure, intentionalNavigationOrClose: expected });
+    if (!expected) networkErrors.push(failure);
   });
   page.setDefaultTimeout(30000);
   page.on('console', (message) => {
@@ -73,15 +76,28 @@ async function newContext(viewport, mobile = false, login = user) {
   });
   page.on('pageerror', (error) => pageErrors.push(error.message));
   if (login === null) return { context, page };
-  await page.goto(`${base}/wp-login.php`, { waitUntil: 'domcontentloaded' });
+  await goto(page, `${base}/wp-login.php`, { waitUntil: 'domcontentloaded' });
   await page.fill('#user_login', login);
   await page.fill('#user_pass', pass);
-  await page.click('#wp-submit');
-  await page.waitForURL(/wp-admin/, { timeout: 30000 });
+  await navigating(page, async () => {
+    await page.click('#wp-submit');
+    await page.waitForURL(/wp-admin/, { timeout: 30000 });
+  });
   return { context, page };
 }
 
+async function navigating(page, action) {
+  const intent = navigationIntent.get(page);
+  intent.navigating = true;
+  try { return await action(); } finally { intent.navigating = false; }
+}
+
+async function goto(page, url, options = {}) {
+  return navigating(page, () => page.goto(url, options));
+}
+
 async function finish(ctx, filename) {
+  for (const page of ctx.pages()) navigationIntent.get(page).closing = true;
   await ctx.tracing.stop({ path: path.join(out, filename) });
   await ctx.close();
 }
@@ -142,16 +158,17 @@ if (warm) {
   const views = ['overview', 'analytics', 'connection', 'cache', 'diagnostics'];
   for (let pass = 0; pass < 2; pass++) {
     for (const view of views) {
-      await page.goto(pageUrl(view), { waitUntil: 'load' });
+      await goto(page, pageUrl(view), { waitUntil: 'load' });
       await page.waitForLoadState('networkidle', { timeout: 10000 });
     }
-    await page.goto(`${admin}/index.php`, { waitUntil: 'load' });
+    await goto(page, `${admin}/index.php`, { waitUntil: 'load' });
     await page.waitForLoadState('networkidle', { timeout: 10000 });
   }
   await finish(desktop.context, 'warm-trace.zip');
   await browser.close();
   if (pageErrors.length || consoleErrors.length || networkErrors.length) {
-    await writeFile(path.join(out, 'warm-errors.json'), JSON.stringify({ pageErrors, consoleErrors, networkErrors }, null, 2));
+    await writeFile(path.join(out, 'warm-errors.json'), JSON.stringify({ pageErrors, consoleErrors, networkErrors, networkEvents }, null, 2));
+    console.error(JSON.stringify({ pageErrors, consoleErrors, networkErrors }, null, 2));
     process.exit(1);
   }
   console.log('PASS warm pass complete');
@@ -166,25 +183,25 @@ for (const [file, view] of [
   ['screenshot-5.png', 'diagnostics'],
 ]) {
   if (view === 'analytics') reseedMetrics();
-  await page.goto(pageUrl(view), { waitUntil: 'domcontentloaded' });
+  await goto(page, pageUrl(view), { waitUntil: 'domcontentloaded' });
   await settle(page);
   await capture(page, { file, view, url: pageUrl(view), selector: '#harborcache', minWidth: 1000 });
 }
 
-await page.goto(pageUrl('overview'), { waitUntil: 'domcontentloaded' });
+await goto(page, pageUrl('overview'), { waitUntil: 'domcontentloaded' });
 await settle(page);
 const readinessRows = await page.locator('#harborcache .ch-health-item').count();
 if (4 !== readinessRows) failures.push(`Status readiness expected 4 rows, found ${readinessRows}`);
 const statusText = (await page.locator('#harborcache .ch-status').innerText()).trim();
 if (!statusText) failures.push('Status chip is empty');
 
-await page.goto(pageUrl('connection'), { waitUntil: 'domcontentloaded' });
+await goto(page, pageUrl('connection'), { waitUntil: 'domcontentloaded' });
 await settle(page);
 const actionButtons = await page.locator('#harborcache .ch-settings-actions button').count();
 if (actionButtons < 3) failures.push(`Settings expected 3 action buttons, found ${actionButtons}`);
 
 // The raw report screenshot shows the expanded Report panel from Diagnostics.
-await page.goto(pageUrl('diagnostics'), { waitUntil: 'domcontentloaded' });
+await goto(page, pageUrl('diagnostics'), { waitUntil: 'domcontentloaded' });
 await settle(page);
 const reportPanel = page.locator('section.ch-panel').filter({ has: page.locator('#ch-diagnostics') }).first();
 await reportPanel.locator('summary').click();
@@ -195,7 +212,7 @@ await capture(page, { file: 'screenshot-6.png', view: 'raw report', url: pageUrl
 
 // Dashboard widget.
 reseedMetrics();
-await page.goto(`${admin}/index.php`, { waitUntil: 'domcontentloaded' });
+await goto(page, `${admin}/index.php`, { waitUntil: 'domcontentloaded' });
 await settle(page);
 await page.locator('#harborcache_status').scrollIntoViewIfNeeded();
 await settle(page);
@@ -206,12 +223,12 @@ await finish(desktop.context, 'desktop-trace.zip');
 const mobile = await newContext({ width: 375, height: 812 }, true);
 const mobilePage = mobile.page;
 
-await mobilePage.goto(pageUrl('connection'), { waitUntil: 'domcontentloaded' });
+await goto(mobilePage, pageUrl('connection'), { waitUntil: 'domcontentloaded' });
 await settle(mobilePage);
 await capture(mobilePage, { file: 'screenshot-mobile.png', view: 'settings', url: pageUrl('connection'), selector: '#harborcache', minWidth: 300 });
 
 reseedMetrics();
-await mobilePage.goto(`${admin}/index.php`, { waitUntil: 'domcontentloaded' });
+await goto(mobilePage, `${admin}/index.php`, { waitUntil: 'domcontentloaded' });
 await settle(mobilePage);
 await mobilePage.locator('#harborcache_status').scrollIntoViewIfNeeded();
 await settle(mobilePage);
@@ -219,19 +236,21 @@ await capture(mobilePage, { file: 'screenshot-widget-mobile.png', view: 'dashboa
 
 // Exercise the two connection actions after the captures. These are the
 // controls an operator uses when the dashboard reports a problem.
-await mobilePage.goto(pageUrl('connection'), { waitUntil: 'domcontentloaded' });
+await goto(mobilePage, pageUrl('connection'), { waitUntil: 'domcontentloaded' });
 await settle(mobilePage);
 await mobilePage.locator('#ch-test-form button[type="submit"]').click();
 await mobilePage.locator('#ch-probe-result .ch-probe').waitFor({ state: 'visible' });
 const probeText = (await mobilePage.locator('#ch-probe-result .ch-probe').innerText()).trim();
 if (!/connected/i.test(probeText) || /not connected|not ready/i.test(probeText)) failures.push('Test saved connection did not render a result');
 
-await mobilePage.getByRole('button', { name: 'Run cache self-test' }).click();
-await mobilePage.waitForURL(/view=overview/, { timeout: 15000 });
+await navigating(mobilePage, async () => {
+  await mobilePage.getByRole('button', { name: 'Run cache self-test' }).click();
+  await mobilePage.waitForURL(/view=overview/, { timeout: 15000 });
+});
 const noticeText = (await mobilePage.locator('#harborcache .notice').first().innerText()).trim();
 if (!/self-test/i.test(noticeText)) failures.push('Cache self-test did not report a result');
 
-await mobilePage.goto(pageUrl('overview'), { waitUntil: 'domcontentloaded' });
+await goto(mobilePage, pageUrl('overview'), { waitUntil: 'domcontentloaded' });
 await settle(mobilePage);
 const focusTrail = [];
 for (let index = 0; index < 8; index++) {
@@ -250,18 +269,18 @@ await finish(mobile.context, 'mobile-trace.zip');
 for (const viewport of [{ width: 1024, height: 800 }, { width: 782, height: 900 }, { width: 375, height: 812 }]) {
   const ctx = await newContext(viewport, viewport.width === 375);
   for (const view of ['overview', 'analytics', 'connection', 'cache', 'diagnostics']) {
-    await ctx.page.goto(pageUrl(view), { waitUntil: 'load' });
+    await goto(ctx.page, pageUrl(view), { waitUntil: 'load' });
     await settle(ctx.page);
     await capture(ctx.page, { file: `qa-${viewport.width}-${view}.png`, view, url: pageUrl(view), selector: '#harborcache', minWidth: 250 });
   }
-  await ctx.page.goto(`${admin}/index.php`, { waitUntil: 'load' });
+  await goto(ctx.page, `${admin}/index.php`, { waitUntil: 'load' });
   await settle(ctx.page);
   await capture(ctx.page, { file: `qa-${viewport.width}-widget.png`, view: 'dashboard widget', url: `${admin}/index.php`, selector: '#harborcache_status', minWidth: 250 });
   await finish(ctx.context, `qa-${viewport.width}-trace.zip`);
 }
 
 const anonymous = await newContext({ width: 375, height: 812 }, true, null);
-await anonymous.page.goto(base, { waitUntil: 'load' });
+await goto(anonymous.page, base, { waitUntil: 'load' });
 if (await anonymous.page.locator('link[href*="harborcache"],script[src*="harborcache"]').count()) failures.push('HarborCache admin assets load on the public front page');
 await finish(anonymous.context, 'anonymous-trace.zip');
 
