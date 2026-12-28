@@ -137,6 +137,10 @@ Implement `design.md` as a CSS-first refresh. Keep the existing markup and JavaS
 | Legacy `keys` strategy | Medium | Document and deprecate |
 | Logged-in console cost | Medium | Admin-only load shipped; measurement open |
 
+## Browser release gate (December 2026)
+
+The Linux acceptance workflow calls the real WordPress/Redis browser capture on PHP 7.4 with WordPress 6.6 and PHP 8.3 with WordPress 7.2. The browser run must fail on Chromium DevTools failed requests or HTTP 4xx/5xx, console and uncaught JavaScript errors, broken responsive layout, or PHP runtime diagnostics. The five administration views and widget are checked at desktop/tablet/mobile sizes; connection and self-test actions, anonymous asset isolation and subscriber denial are exercised. Screenshots, Playwright traces and timing reports provide review evidence. The existing paired Redis/PHP performance gate and lifecycle/security checks remain mandatory. Passing this test is not production-load certification.
+
 ## Release gates
 
 Every release: 13 offline suites, PHP lint, 14-job matrix, Plugin Check on the exact ZIP, source/ZIP parity, updated validation record, and a clean readme with no third-party product comparison. WordPress.org submission follows those gates. Performance claims follow `docs/PERFORMANCE-PLAN.md`.
