@@ -138,6 +138,7 @@ jobs:
           wp config set WP_DEBUG_LOG true --raw --path="$WP_ROOT"
           wp config set WP_DEBUG_DISPLAY false --raw --path="$WP_ROOT"
           wp core multisite-install --path="$WP_ROOT" --url="$HC_BASE_URL" --title='HarborCache' --admin_user="$HC_ADMIN_USER" --admin_password="$HC_ADMIN_PASS" --admin_email=ci@example.org --skip-email
+          HC_OUT="$GITHUB_WORKSPACE/$HC_OUT"
           cd "$WP_ROOT"
           SITE_ID=$(wp site create --slug=second --porcelain)
           export SITE_ID
