@@ -854,7 +854,7 @@ final class Console {
 	private static function button( $operation, $label, $primary = false, $group = '', $confirm = '', $server_confirm = false ) {
 		if ( 0 === strpos( $operation, 'flush' ) && 'flush-runtime' !== $operation ) {
 			if ( 'flush-group' === $operation ) {
-				$confirm = sprintf( /* translators: %s: cache group name. */ __( 'Clear the "%s" group on this site? Cached entries will be rebuilt.', 'harborcache-object-cache-with-redis' ), $group );
+				$confirm = sprintf( /* translators: %s: cache group name. */ __( 'Clear the "%s" group in the scope shown in this row? Cached entries will be rebuilt.', 'harborcache-object-cache-with-redis' ), $group );
 			} elseif ( 'flush-global' === $operation ) {
 				$confirm = __( 'Clear all global cache groups for this network? Cached entries will be rebuilt.', 'harborcache-object-cache-with-redis' );
 			} else {
@@ -997,7 +997,16 @@ final class Console {
 				echo '<div class="ch-empty"><p>' . esc_html__( 'No cache groups have been written yet. Browse the site, then return here.', 'harborcache-object-cache-with-redis' ) . '</p></div>';
 			} else {
 				echo '<div class="ch-table-scroll"><table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Group', 'harborcache-object-cache-with-redis' ) . '</th><th scope="col">' . esc_html__( 'Scope', 'harborcache-object-cache-with-redis' ) . '</th><th scope="col">' . esc_html__( 'Action', 'harborcache-object-cache-with-redis' ) . '</th></tr></thead><tbody>';
-				foreach ( $groups as $row ) { echo '<tr><td><code>' . esc_html( $row['group'] ) . '</code></td><td>' . esc_html( $row['scope'] ) . '</td><td>'; self::button( 'flush-group', __( 'Clear this group', 'harborcache-object-cache-with-redis' ), false, $row['group'] ); self::group_probe_form( $row ); echo '</td></tr>'; }
+				foreach ( $groups as $row ) {
+					echo '<tr><td><code>' . esc_html( $row['group'] ) . '</code></td><td>' . esc_html( $row['scope'] ) . '</td><td>';
+					// Group clears use the current blog. Only inspection accepts a different site's scope.
+					$local = ( 'site-' . get_current_blog_id() ) === $row['scope'];
+					if ( 'full' !== $config['group_flush'] && ( $local || ( 'global' === $row['scope'] && self::can_manage_network() ) ) ) {
+						self::button( 'flush-group', __( 'Clear this group', 'harborcache-object-cache-with-redis' ), false, $row['group'] );
+					}
+					self::group_probe_form( $row );
+					echo '</td></tr>';
+				}
 				echo '</tbody></table></div>';
 				if ( $group_total > count( $groups ) ) {
 					echo '<p class="description">' . esc_html( sprintf(

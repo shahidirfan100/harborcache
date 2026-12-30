@@ -20,6 +20,10 @@ These are published descriptions and rounded install bands observed on the revie
 1. **First release check** — Replace the initial submission task with a directory ZIP install and upgrade check. Run a two-site flush and reconnect drill. Require the unrelated site to keep its test keys.
 2. **Next milestone** — On the same runner, compare CPU, cold writes and bulk reads with a pinned reference. Preserve the existing 2% CPU and 1.1× bulk limits. Require a restart test before documenting Relay recovery.
 
+### 1.9.3 candidate
+
+The site-scope job installs 1.9.2 from the directory, upgrades to the candidate ZIP, checks site options and the saved configuration, then uses Chromium to clear one site. It verifies the sibling and global values in fresh workers. The Cache table keeps inspection available for other sites and limits group clears to matching scopes. See the multisite-upgrade artifact in Linux acceptance. Publication requires owner approval.
+
 ### Listing experiment
 
 - **Proposed short description** — Manage a Redis object cache with scoped invalidation, local diagnostics and connection checks for WordPress.

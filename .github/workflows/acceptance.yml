@@ -162,6 +162,8 @@ jobs:
           sha256sum -c /tmp/hc-config.sha
           wp eval 'if ("first" !== get_option("hc_upgrade_marker")) { WP_CLI::error("Main site option changed"); } switch_to_blog((int)getenv("SITE_ID")); if ("second" !== get_option("hc_upgrade_marker")) { WP_CLI::error("Second site option changed"); }'
           wp eval 'echo wp_json_encode(array(wp_cache_get("check","hc-local",true),wp_cache_get("hc-check","users",true)));' | tee "$HC_OUT/after-dropin.json"
+          cmp "$HC_OUT/before-upgrade.json" "$HC_OUT/after-install.json"
+          cmp "$HC_OUT/before-upgrade.json" "$HC_OUT/after-dropin.json"
           # Measure the scoped action independently of plugin replacement.
           wp eval 'wp_cache_set("check","first","hc-local",900); wp_cache_set("hc-check","global","users",900); switch_to_blog((int)getenv("SITE_ID")); wp_cache_set("check","second","hc-local",900);'
       - name: Serve WordPress

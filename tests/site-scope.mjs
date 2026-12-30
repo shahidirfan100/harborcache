@@ -33,6 +33,11 @@ try {
     echo wp_json_encode($values);
   `));
   assert.deepEqual(read(), ['first', 'global', 'second']);
+  const rows = page.locator('#harborcache tbody tr').filter({ hasText: 'hc-local' });
+  const other = rows.filter({ hasText: 'site-' + SITE_ID });
+  assert.equal(await other.getByRole('button', { name: 'Inspect group' }).count(), 1);
+  assert.equal(await other.getByRole('button', { name: 'Clear this group' }).count(), 0);
+  assert.equal(await rows.filter({ hasText: 'site-1' }).getByRole('button', { name: 'Clear this group' }).count(), 1);
   const post = new URL('/wp-admin/admin-post.php', HC_BASE_URL).href;
   const action = { action: 'harborcache_action', operation: 'flush-selected-site' };
   const denied = await page.request.post(post, { form: { ...action, site: SITE_ID }, maxRedirects: 0 });
