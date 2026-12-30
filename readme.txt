@@ -89,6 +89,7 @@ Configure a distinct prefix and retire the previous drop-in through its owning p
 
 = 1.9.3 =
 * Network administrators can clear one site's local cache by ID without changing the default flush scope.
+* Avoid repeated lookups on in-memory cache hits while preserving cached nulls and object cloning.
 * Hide group clear buttons when the action would affect another scope or clear the whole cache.
 * Reject invalid site IDs and sites outside the current network in the admin form.
 

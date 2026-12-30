@@ -727,10 +727,15 @@ LUA;
 				$state[0] === $this->ch_config['serializer'] &&
 				$state[1] === $this->ch_config['compression'] &&
 				$state[2] === $this->ch_config['split_alloptions'] &&
-				$state[3] === $this->ch_config['client'] &&
-				array_key_exists( $id, $this->cache )
+				$state[3] === $this->ch_config['client']
 			) {
-				$found = true; ++$this->cache_hits; ++$this->runtime_hits; return is_object( $this->cache[ $id ] ) ? clone $this->cache[ $id ] : $this->cache[ $id ];
+				$value = $this->cache[ $id ] ?? null;
+				if ( null !== $value || array_key_exists( $id, $this->cache ) ) {
+					$found = true;
+					++$this->cache_hits;
+					++$this->runtime_hits;
+					return is_object( $value ) ? clone $value : $value;
+				}
 			}
 		}
 		if ( $this->ch_config['split_alloptions'] && ! $this->is_ignored_group( $group ) && 'options' === $group && 'alloptions' === $key && $this->redis_status() ) {
