@@ -185,6 +185,11 @@ for (const [file, view] of [
   if (view === 'analytics') reseedMetrics();
   await goto(page, pageUrl(view), { waitUntil: 'domcontentloaded' });
   await settle(page);
+  if (view === 'connection') {
+    await page.locator('#ch-test-form button[type="submit"]').click();
+    await page.locator('#ch-probe-result .ch-probe').filter({ hasText: /Connected/i }).waitFor({ state: 'visible' });
+    await settle(page);
+  }
   await capture(page, { file, view, url: pageUrl(view), selector: '#harborcache', minWidth: 1000 });
 }
 

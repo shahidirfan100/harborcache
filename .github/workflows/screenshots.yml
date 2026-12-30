@@ -11,7 +11,7 @@ on:
         type: string
         default: '7.2'
   push:
-    branches: [screenshots]
+    branches: [qa/harborcache-listing-193]
 
 permissions:
   contents: read
@@ -65,7 +65,7 @@ jobs:
           wp user create ci-subscriber subscriber@example.org --role=subscriber --user_pass=ci-disposable-only --path="$WP_ROOT"
           HC_ZIP="$(python3 -c 'import json; print(json.load(open("media-capture/package.json"))["archive"])')"
           unzip -q "$HC_ZIP" -d "$WP_ROOT/wp-content/plugins"
-          cp tests/screenshot-config.php "$WP_ROOT/wp-content/harborcache-config.php"
+          install -m 0600 tests/screenshot-config.php "$WP_ROOT/wp-content/harborcache-config.php"
           wp plugin activate harborcache-object-cache-with-redis --path="$WP_ROOT"
           wp harborcache enable --path="$WP_ROOT"
           wp harborcache status --path="$WP_ROOT" | tee "$HC_OUT/status-before-seed.json"
