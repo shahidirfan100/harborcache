@@ -6,6 +6,10 @@ HarborCache brings connection settings, local analytics, scoped invalidation and
 
 ![HarborCache](media/banner-1544x500.png)
 
+## Clearing one site on multisite
+
+In Network Admin, find the site's ID under Sites. Open Settings → HarborCache → Cache and enter the ID under Clear one site. Check the ID before confirming. The operation preserves global groups and other sites' local groups. It does not change the configured flush scope.
+
 ## Install
 
 Install the plugin ZIP from [GitHub Releases](https://github.com/shahidirfan100/harborcache/releases/latest) on an isolated staging site under Plugins → Add New → Upload Plugin. GitHub's source archive includes development documentation and media; use the installable ZIP for WordPress.

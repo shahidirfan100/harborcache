@@ -598,6 +598,14 @@ final class Console {
 				}
 				wp_safe_redirect( self::url( 'connection' ) ); exit;
 			}
+			if ( 'flush-selected-site' === $operation || ( 'flush-site' === $operation && isset( $input['site'] ) ) ) {
+				$operation = 'flush-site';
+				$site_id = isset( $input['site'] ) && is_string( $input['site'] ) ? filter_var( $input['site'], FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) ) : false;
+				$site    = $site_id && (string) $site_id === $input['site'] && is_multisite() && self::can_manage_network() ? get_site( $site_id ) : null;
+				if ( ! $site || (int) $site->network_id !== get_current_network_id() || $site->deleted || $site->archived || $site->spam ) {
+					throw new \InvalidArgumentException( esc_html__( 'Enter the ID of an active site in this network.', 'harborcache-object-cache-with-redis' ) );
+				}
+			}
 			$result = 'save' === $operation ? self::save_config( $input ) : self::execute( $operation, array( 'group' => sanitize_text_field( $input['group'] ?? '' ), 'site' => absint( $input['site'] ?? 0 ) ) );
 			if ( false === $result ) { throw new \RuntimeException( esc_html__( 'The operation did not succeed.', 'harborcache-object-cache-with-redis' ) ); }
 			if ( is_array( $result ) && isset( $result['probe'] ) ) {
@@ -609,7 +617,12 @@ final class Console {
 						: sprintf( /* translators: %s: reason the connection failed. */ __( 'Settings saved, but the connection failed: %s', 'harborcache-object-cache-with-redis' ), $probe['message'] )
 				);
 			} else {
-				self::set_notice( 'success', self::success_message( $operation ) );
+				if ( 'flush-site' === $operation && isset( $site_id ) ) {
+					/* translators: %d: WordPress site ID. */
+					self::set_notice( 'success', sprintf( __( 'Cleared the local cache for site %d. Global groups were kept.', 'harborcache-object-cache-with-redis' ), $site_id ) );
+				} else {
+					self::set_notice( 'success', self::success_message( $operation ) );
+				}
 			}
 		} catch ( \Throwable $error ) {
 			if ( 'save' === $operation ) { self::store_draft( $input ); }
@@ -961,6 +974,18 @@ final class Console {
 			if ( $config['async_flush'] ) { self::button( 'cleanup', __( 'Delete expired entries now', 'harborcache-object-cache-with-redis' ) ); }
 			if ( $config['query_maintenance'] ) { self::button( 'query-maintenance', __( 'Recycle query cache batch', 'harborcache-object-cache-with-redis' ) ); }
 			echo '</div></section>';
+
+			if ( is_multisite() && self::can_manage_network() ) {
+				echo '<section class="ch-panel"><h3>' . esc_html__( 'Clear one site', 'harborcache-object-cache-with-redis' ) . '</h3>';
+				echo '<p id="ch-site-help">' . esc_html__( 'Find the ID under Network Admin → Sites. Other sites and global cache groups keep their entries.', 'harborcache-object-cache-with-redis' ) . '</p>';
+				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ch-actions" id="ch-clear-site">';
+				wp_nonce_field( 'harborcache_action' );
+				echo '<input type="hidden" name="action" value="harborcache_action"><input type="hidden" name="operation" value="flush-selected-site">';
+				echo '<label for="ch-site-id">' . esc_html__( 'Site ID', 'harborcache-object-cache-with-redis' ) . '</label>';
+				echo '<input type="number" class="small-text" id="ch-site-id" name="site" min="1" required aria-describedby="ch-site-help">';
+				/* translators: %d: WordPress site ID entered in the form. */
+				echo '<button type="submit" class="button" data-site-confirm="' . esc_attr__( 'Clear the local cache for site %d only?', 'harborcache-object-cache-with-redis' ) . '">' . esc_html__( 'Clear site cache', 'harborcache-object-cache-with-redis' ) . '</button></form></section>';
+			}
 
 			$groups = self::read( 'groups' );
 			$group_total = count( $groups );

@@ -38,6 +38,12 @@
       });
     });
 
+    const siteForm = root.querySelector('#ch-clear-site');
+    if (siteForm) siteForm.addEventListener('submit', event => {
+      const message = siteForm.querySelector('[data-site-confirm]').dataset.siteConfirm;
+      if (!window.confirm(message.replace('%d', siteForm.elements.site.value))) event.preventDefault();
+    });
+
     const testForm = root.querySelector('#ch-test-form');
     if (testForm && window.fetch && ui.ajax) testForm.addEventListener('submit', async event => {
       event.preventDefault();
