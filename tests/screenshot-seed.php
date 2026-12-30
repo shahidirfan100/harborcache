@@ -50,16 +50,17 @@ if ( ! $metrics_only ) {
 				'records' => 8 + ( $index * 3 ),
 				'built'   => time() - ( $index * 90 ),
 			);
-			if ( wp_cache_set( $key, $value, $group, HOUR_IN_SECONDS ) ) {
+			if ( wp_cache_set( 'hc-fixture:' . $key, $value, $group, HOUR_IN_SECONDS ) ) {
 				++$written;
 			}
 		}
 	}
 
+	// Prefix fixture keys so they never replace WordPress's real cached state.
 	// Read the seeded values back so the request memory also holds entries.
 	foreach ( $groups as $group => $keys ) {
 		foreach ( $keys as $key ) {
-			wp_cache_get( $key, $group );
+			wp_cache_get( 'hc-fixture:' . $key, $group );
 		}
 	}
 

@@ -88,6 +88,8 @@ Configure a distinct prefix and retire the previous drop-in through its owning p
 == Changelog ==
 
 = 1.9.3 =
+* Update the bundled Predis client to 3.9.0 and isolate its stream interface.
+* Restrict delegated multisite administration and disable class loading when reading unsigned PHP cache entries.
 * Network administrators can clear one site's local cache by ID without changing the default flush scope.
 * Avoid repeated lookups on in-memory cache hits while preserving cached nulls and object cloning.
 * Hide group clear buttons when the action would affect another scope or clear the whole cache.

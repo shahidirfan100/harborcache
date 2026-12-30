@@ -7,6 +7,7 @@
  * file that was distributed with this source code.
  */
 
+require_once dirname(__DIR__, 2).'/psr/http-message/src/StreamInterface.php';
 require __DIR__.'/src/Autoloader.php';
 
 Predis\Autoloader::register();

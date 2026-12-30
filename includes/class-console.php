@@ -549,11 +549,36 @@ final class Console {
 		return $saved;
 	}
 
+	/** Limit delegated multisite managers to the current site and read-only reports. */
+	private static function site_action_allowed( $operation, array $input ) {
+		switch ( $operation ) {
+			case 'flush-runtime':
+			case 'export-analytics':
+			case 'test-connection':
+			case 'self-test':
+				return true;
+			case 'inspect-group':
+				return in_array( $input['scope'] ?? '', array( 'global', 'site-' . get_current_blog_id() ), true );
+			case 'flush-site':
+				return ! isset( $input['site'] ) || (string) get_current_blog_id() === $input['site'];
+			case 'flush':
+				return 'site' === Config::load()['network_flush'];
+			case 'flush-group':
+				$cache = self::cache();
+				$group = sanitize_text_field( $input['group'] ?? '' );
+				return $cache && '' !== $group && 'full' !== $cache->ch_config['group_flush'] && 'global' !== $cache->group_scope( $group );
+		}
+		return false;
+	}
+
 	public static function handle() {
 		if ( ! self::allowed() ) { wp_die( esc_html__( 'You do not have permission to manage HarborCache.', 'harborcache-object-cache-with-redis' ), '', array( 'response' => 403 ) ); }
 		check_admin_referer( 'harborcache_action' );
 		$input = wp_unslash( $_POST );
-		$operation = sanitize_key( $input['operation'] ?? '' );
+		$operation = isset( $input['operation'] ) && is_string( $input['operation'] ) ? sanitize_key( $input['operation'] ) : '';
+		if ( ! self::can_manage_network() && ! self::site_action_allowed( $operation, $input ) ) {
+			wp_die( esc_html__( 'This action requires network administrator access.', 'harborcache-object-cache-with-redis' ), '', array( 'response' => 403 ) );
+		}
 		if ( in_array( $operation, array( 'test-connection', 'use-phpredis' ), true ) ) { self::connection_check(); }
 		try {
 			if ( 'export-analytics' === $operation ) { nocache_headers(); header( 'Content-Type: text/csv; charset=utf-8' ); header( 'Content-Disposition: attachment; filename=harborcache-analytics.csv' ); echo Analytics::csv( Core\Metrics::get( Analytics::window( $input['window'] ?? 7200 ), 1000 ) ); exit; } // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Numeric CSV generated internally.
@@ -665,7 +690,14 @@ final class Console {
 		if ( 'options' === $name ) { foreach ( array( 'password', 'username', 'host', 'path', 'cluster', 'servers', 'sentinels', 'tls_options', 'logger', 'tracer', 'connector', 'cache' ) as $private ) { unset( $config[ $private ] ); } return $config; }
 		$cache = self::cache();
 		if ( ! $cache || ! $cache->redis_status() ) { return array(); }
-		if ( 'groups' === $name ) { return $cache->ch_groups(); }
+		if ( 'groups' === $name ) {
+			$groups = $cache->ch_groups();
+			if ( self::can_manage_network() ) { return $groups; }
+			$current = 'site-' . get_current_blog_id();
+			return array_values( array_filter( $groups, static function ( $row ) use ( $current ) {
+				return 'global' === $row['scope'] || $current === $row['scope'];
+			} ) );
+		}
 		if ( 'capacity' === $name ) { return $cache->storage_summary(); }
 		if ( 'analytics' === $name ) { return Core\Metrics::get( $config['analytics']['retention'], 1000 ); }
 		if ( 'latency' === $name ) { $start = microtime( true ); $cache->ch_command( array( 'PING' ) ); return array( 'milliseconds' => round( ( microtime( true ) - $start ) * 1000, 3 ) ); }
