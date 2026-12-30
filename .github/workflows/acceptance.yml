@@ -113,7 +113,7 @@ jobs:
       HC_BASE_URL: http://127.0.0.1:8080
       HC_ADMIN_USER: ci
       HC_ADMIN_PASS: ci-disposable-only
-      HC_OUT: scope-evidence
+      HC_OUT: evidence
     steps:
       - uses: actions/checkout@v4
 
@@ -130,7 +130,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$HC_OUT"
           python3 tools/build-release.py | tee "$HC_OUT/package.json"
-          zip=$(python3 -c 'import json; print(json.load(open("scope-evidence/package.json"))["archive"])')
+          zip=$(python3 -c 'import json; print(json.load(open("evidence/package.json"))["archive"])')
           cp "$zip" "$HC_OUT/"
           wp core download --version=7.2 --path="$WP_ROOT"
           wp config create --path="$WP_ROOT" --dbname=harborcache --dbuser=root --dbpass=local-ci-only --dbhost=127.0.0.1:3306
@@ -152,6 +152,7 @@ jobs:
           wp plugin is-active "$slug" --network
           wp harborcache update
           wp harborcache doctor
+          wp eval 'if (!HarborCache\Console::dropin_current()) { WP_CLI::error("Stale drop-in"); }'
           sha256sum -c /tmp/hc-config.sha
       - name: Serve WordPress
         shell: bash
@@ -186,7 +187,7 @@ jobs:
         if: always()
         with:
           name: multisite-upgrade
-          path: scope-evidence/
+          path: evidence/
   wordpress:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

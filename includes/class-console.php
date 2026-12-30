@@ -598,13 +598,17 @@ final class Console {
 				}
 				wp_safe_redirect( self::url( 'connection' ) ); exit;
 			}
-			if ( 'flush-selected-site' === $operation || ( 'flush-site' === $operation && isset( $input['site'] ) ) ) {
-				$operation = 'flush-site';
-				$site_id = isset( $input['site'] ) && is_string( $input['site'] ) ? filter_var( $input['site'], FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) ) : false;
-				$site    = $site_id && (string) $site_id === $input['site'] && is_multisite() && self::can_manage_network() ? get_site( $site_id ) : null;
+			if ( 'flush-selected-site' === $operation ) {
+				$raw_id  = $input['site'] ?? '';
+				$site_id = is_string( $raw_id ) ? filter_var( $raw_id, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) ) : false;
+				$site    = null;
+				if ( is_multisite() && self::can_manage_network() && $site_id && (string) $site_id === $raw_id ) {
+					$site = get_site( $site_id );
+				}
 				if ( ! $site || (int) $site->network_id !== get_current_network_id() || $site->deleted || $site->archived || $site->spam ) {
 					throw new \InvalidArgumentException( esc_html__( 'Enter the ID of an active site in this network.', 'harborcache-object-cache-with-redis' ) );
 				}
+				$operation = 'flush-site';
 			}
 			$result = 'save' === $operation ? self::save_config( $input ) : self::execute( $operation, array( 'group' => sanitize_text_field( $input['group'] ?? '' ), 'site' => absint( $input['site'] ?? 0 ) ) );
 			if ( false === $result ) { throw new \RuntimeException( esc_html__( 'The operation did not succeed.', 'harborcache-object-cache-with-redis' ) ); }
@@ -616,13 +620,11 @@ final class Console {
 						? sprintf( /* translators: %s: elapsed time in milliseconds. */ __( 'Settings saved. The saved connection answered in %s ms.', 'harborcache-object-cache-with-redis' ), number_format_i18n( (float) $probe['elapsed_ms'], 1 ) )
 						: sprintf( /* translators: %s: reason the connection failed. */ __( 'Settings saved, but the connection failed: %s', 'harborcache-object-cache-with-redis' ), $probe['message'] )
 				);
+			} elseif ( isset( $site_id ) ) {
+				/* translators: %d: WordPress site ID. */
+				self::set_notice( 'success', sprintf( __( 'Cleared the local cache for site %d. Global groups were kept.', 'harborcache-object-cache-with-redis' ), $site_id ) );
 			} else {
-				if ( 'flush-site' === $operation && isset( $site_id ) ) {
-					/* translators: %d: WordPress site ID. */
-					self::set_notice( 'success', sprintf( __( 'Cleared the local cache for site %d. Global groups were kept.', 'harborcache-object-cache-with-redis' ), $site_id ) );
-				} else {
-					self::set_notice( 'success', self::success_message( $operation ) );
-				}
+				self::set_notice( 'success', self::success_message( $operation ) );
 			}
 		} catch ( \Throwable $error ) {
 			if ( 'save' === $operation ) { self::store_draft( $input ); }

@@ -33,6 +33,16 @@ try {
     echo wp_json_encode($values);
   `));
   assert.deepEqual(read(), ['first', 'global', 'second']);
+  const post = new URL('/wp-admin/admin-post.php', HC_BASE_URL).href;
+  const action = { action: 'harborcache_action', operation: 'flush-selected-site' };
+  const denied = await page.request.post(post, { form: { ...action, site: SITE_ID }, maxRedirects: 0 });
+  assert.equal(denied.status(), 403);
+  const nonce = await page.locator('#ch-clear-site [name="_wpnonce"]').inputValue();
+  for (const fields of [{}, { site: '-' + SITE_ID }, { 'site[]': SITE_ID }]) {
+    const invalid = await page.request.post(post, { form: { ...action, _wpnonce: nonce, ...fields }, maxRedirects: 0 });
+    assert.equal(invalid.status(), 302);
+    assert.deepEqual(read(), ['first', 'global', 'second']);
+  }
   const submit = async (value, accept) => {
     await input.fill(value);
     const dialog = page.waitForEvent('dialog');
