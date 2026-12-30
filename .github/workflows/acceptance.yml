@@ -147,13 +147,22 @@ jobs:
           cp "$GITHUB_WORKSPACE/tests/screenshot-config.php" wp-content/harborcache-config.php
           sha256sum wp-content/harborcache-config.php > /tmp/hc-config.sha
           wp harborcache enable
+          wp option update hc_upgrade_marker first
+          wp eval 'switch_to_blog((int)getenv("SITE_ID")); update_option("hc_upgrade_marker","second");'
           wp eval 'wp_cache_set("check","first","hc-local",900); wp_cache_set("hc-check","global","users",900); switch_to_blog((int)getenv("SITE_ID")); wp_cache_set("check","second","hc-local",900);'
-          wp plugin install "$zip" --force --activate-network
-          wp plugin is-active "$slug" --network
+          wp eval 'echo wp_json_encode(array(wp_cache_get("check","hc-local",true),wp_cache_get("hc-check","users",true)));' | tee "$HC_OUT/before-upgrade.json"
+          grep -Fq '["first","global"]' "$HC_OUT/before-upgrade.json"
+          wp plugin install "$zip" --force
+          wp plugin is-active "$slug" --network || wp plugin activate "$slug" --network
+          wp eval 'echo wp_json_encode(array(wp_cache_get("check","hc-local",true),wp_cache_get("hc-check","users",true)));' | tee "$HC_OUT/after-install.json"
           wp harborcache update
           wp harborcache doctor
           wp eval 'if (!HarborCache\Console::dropin_current()) { WP_CLI::error("Stale drop-in"); }'
           sha256sum -c /tmp/hc-config.sha
+          wp eval 'if ("first" !== get_option("hc_upgrade_marker")) { WP_CLI::error("Main site option changed"); } switch_to_blog((int)getenv("SITE_ID")); if ("second" !== get_option("hc_upgrade_marker")) { WP_CLI::error("Second site option changed"); }'
+          wp eval 'echo wp_json_encode(array(wp_cache_get("check","hc-local",true),wp_cache_get("hc-check","users",true)));' | tee "$HC_OUT/after-dropin.json"
+          # Measure the scoped action independently of plugin replacement.
+          wp eval 'wp_cache_set("check","first","hc-local",900); wp_cache_set("hc-check","global","users",900); switch_to_blog((int)getenv("SITE_ID")); wp_cache_set("check","second","hc-local",900);'
       - name: Serve WordPress
         shell: bash
         run: |
