@@ -20,6 +20,15 @@ if(($argv[1]??'')==='multisite'){
  $rest_denied=rest_do_request(new WP_REST_Request('GET','/harborcache/v1/groups/site-'.$site_id.'/hc-rest-scope'));app_gate('REST group detail denies another site',403===$rest_denied->get_status());
  $rest_own=rest_do_request(new WP_REST_Request('GET','/harborcache/v1/groups/site-'.get_current_blog_id().'/hc-rest-scope'));app_gate('REST group detail allows the current site',200===$rest_own->get_status());
  $rest_filtered=rest_do_request(new WP_REST_Request('GET','/harborcache/v1/groups'));$own_scopes=array_column((array)($rest_filtered->get_data()['groups']??array()),'scope');app_gate('REST group list hides another site',!in_array('site-'.$site_id,$own_scopes,true));
+ $allowed = new ReflectionMethod( HarborCache\Console::class, 'site_action_allowed' );
+ if ( PHP_VERSION_ID < 80100 ) { $allowed->setAccessible( true ); }
+ app_gate('Delegated manager can inspect current group', $allowed->invoke(null,'inspect-group',array('scope'=>'site-'.$first)));
+ app_gate('Delegated manager cannot inspect other site', !$allowed->invoke(null,'inspect-group',array('scope'=>'site-'.$site_id)));
+ app_gate('Delegated manager cannot clear global group', !$allowed->invoke(null,'flush-group',array('group'=>'users')));
+ app_gate('Delegated manager can clear local group', $allowed->invoke(null,'flush-group',array('group'=>'hc-rest-scope')));
+ foreach ( array('flush-global','flush-pattern','save','disable','reclaim-namespace') as $op ) {
+  app_gate('Delegated manager denied '.$op, !$allowed->invoke(null,$op,array()));
+ }
  wp_delete_user($scope_user);wp_set_current_user(1);remove_all_filters('harborcache_manager_capability');
  require_once ABSPATH.'wp-admin/includes/ms.php';wpmu_delete_blog($site,true);delete_option('hc_isolation');exit;
 }

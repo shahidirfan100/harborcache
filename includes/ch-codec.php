@@ -90,7 +90,7 @@ final class Codec {
 		if ( 'php' === $this->serializer ) {
 			// Suppression avoids installing and restoring an error handler for
 			// every value. A false result is only valid for serialized false.
-			$value = @unserialize( $data ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.PHP.NoSilencedErrors.Discouraged
+			$value = @unserialize( $data, array( 'allowed_classes' => 'V2' === $version ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.PHP.NoSilencedErrors.Discouraged
 			if ( false === $value && 'b:0;' !== $data ) {
 				throw new \RuntimeException( 'Corrupt serialized cache value.' );
 			}

@@ -1,7 +1,7 @@
 <?php
 /**
  * Loads a HarborCache installation from wp-content/mu-plugins.
- * Version: 1.9.2
+ * Version: 1.9.3
  * License: GPL-3.0-only
  */
 defined( 'ABSPATH' ) || exit;

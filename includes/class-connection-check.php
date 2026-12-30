@@ -281,6 +281,14 @@ final class Connection_Check {
 
 		$client = new \Predis\Client( $parameters, $options );
 		$client->connect();
+		// HELLO with a default user can succeed even when the server has no password set.
+		if ( ! $config['cluster'] && ! $config['servers'] && ! $config['sentinels'] && '' === (string) $config['username'] && '' !== (string) $config['password'] ) {
+			$failed = false;
+			$reply  = $client->executeRaw( array( 'AUTH', $config['password'] ), $failed );
+			if ( $failed || 'OK' !== (string) $reply ) {
+				throw new \RuntimeException( 'Redis rejected the password or ACL user.' );
+			}
+		}
 		$result['client_version'] = 'Predis ' . \Predis\Client::VERSION;
 		if ( 'phpredis' === ( $config['client'] ?? '' ) || 'relay' === ( $config['client'] ?? '' ) ) {
 			$result['client'] = 'predis';
@@ -468,7 +476,7 @@ final class Connection_Check {
 		} elseif ( false !== strpos( $text, 'serializer' ) || false !== strpos( $text, 'compression' ) || false !== strpos( $text, 'codec' ) ) {
 			$code    = 'codec';
 			$message = __( 'The configured serializer or compression is unavailable or cannot round-trip a value.', 'harborcache-object-cache-with-redis' );
-		} elseif ( false !== strpos( $text, 'noauth' ) || false !== strpos( $text, 'wrongpass' ) || false !== strpos( $text, 'invalid password' ) || false !== strpos( $text, 'without any password configured' ) || false !== strpos( $text, 'no password is set' ) ) {
+		} elseif ( false !== strpos( $text, 'rejected the password' ) || false !== strpos( $text, 'noauth' ) || false !== strpos( $text, 'wrongpass' ) || false !== strpos( $text, 'invalid password' ) || false !== strpos( $text, 'without any password configured' ) || false !== strpos( $text, 'no password is set' ) ) {
 			$code    = 'auth';
 			$message = __( 'Redis rejected the password or ACL user.', 'harborcache-object-cache-with-redis' );
 		} elseif ( false !== strpos( $text, 'noperm' ) || false !== strpos( $text, 'permission' ) ) {

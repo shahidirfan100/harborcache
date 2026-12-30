@@ -4,7 +4,7 @@ Tags: redis, caching, performance, diagnostics
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.9.2
+Stable tag: 1.9.3
 License: GPL-3.0-only
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -56,6 +56,10 @@ For advanced connection configuration, TLS and migration guidance, see docs/CONF
 
 == Frequently Asked Questions ==
 
+= What does clearing one site on a shared Redis server affect? =
+
+In Network Admin, open Settings > HarborCache > Cache. Enter the site ID from Sites and select Clear site cache. This changes the cache generation for that site's local groups only. Other sites and global groups keep their entries. The separate configured clear action can affect the whole installation.
+
 = Does this include a Redis server? =
 No. Your host must provide Redis or you must operate a Redis server.
 
@@ -82,6 +86,14 @@ Configure a distinct prefix and retire the previous drop-in through its owning p
 7. WordPress dashboard widget.
 
 == Changelog ==
+
+= 1.9.3 =
+* Update the bundled Predis client to 3.9.0 and isolate its stream interface.
+* Restrict delegated multisite administration and disable class loading when reading unsigned PHP cache entries.
+* Network administrators can clear one site's local cache by ID without changing the default flush scope.
+* Avoid repeated lookups on in-memory cache hits while preserving cached nulls and object cloning.
+* Hide group clear buttons when the action would affect another scope or clear the whole cache.
+* Reject invalid site IDs and sites outside the current network in the admin form.
 
 = 1.9.2 =
 * Verified compatibility with WordPress 7.2 and added a Redis setup walkthrough.
@@ -337,6 +349,9 @@ Configure a distinct prefix and retire the previous drop-in through its owning p
 * Original dashboard, scoped invalidation, typed cache values, configuration, diagnostics and REST controls.
 
 == Upgrade Notice ==
+
+= 1.9.3 =
+Settings and cache keys are unchanged. Refresh the owned drop-in if automatic updates are off.
 
 = 1.9.1 =
 No cache format change. Namespace validation, prefetch lifetime and metrics trimming are tightened; existing cached values stay readable.

@@ -549,11 +549,36 @@ final class Console {
 		return $saved;
 	}
 
+	/** Limit delegated multisite managers to the current site and read-only reports. */
+	private static function site_action_allowed( $operation, array $input ) {
+		switch ( $operation ) {
+			case 'flush-runtime':
+			case 'export-analytics':
+			case 'test-connection':
+			case 'self-test':
+				return true;
+			case 'inspect-group':
+				return in_array( $input['scope'] ?? '', array( 'global', 'site-' . get_current_blog_id() ), true );
+			case 'flush-site':
+				return ! isset( $input['site'] ) || (string) get_current_blog_id() === $input['site'];
+			case 'flush':
+				return 'site' === Config::load()['network_flush'];
+			case 'flush-group':
+				$cache = self::cache();
+				$group = sanitize_text_field( $input['group'] ?? '' );
+				return $cache && '' !== $group && 'full' !== $cache->ch_config['group_flush'] && 'global' !== $cache->group_scope( $group );
+		}
+		return false;
+	}
+
 	public static function handle() {
 		if ( ! self::allowed() ) { wp_die( esc_html__( 'You do not have permission to manage HarborCache.', 'harborcache-object-cache-with-redis' ), '', array( 'response' => 403 ) ); }
 		check_admin_referer( 'harborcache_action' );
 		$input = wp_unslash( $_POST );
-		$operation = sanitize_key( $input['operation'] ?? '' );
+		$operation = isset( $input['operation'] ) && is_string( $input['operation'] ) ? sanitize_key( $input['operation'] ) : '';
+		if ( ! self::can_manage_network() && ! self::site_action_allowed( $operation, $input ) ) {
+			wp_die( esc_html__( 'This action requires network administrator access.', 'harborcache-object-cache-with-redis' ), '', array( 'response' => 403 ) );
+		}
 		if ( in_array( $operation, array( 'test-connection', 'use-phpredis' ), true ) ) { self::connection_check(); }
 		try {
 			if ( 'export-analytics' === $operation ) { nocache_headers(); header( 'Content-Type: text/csv; charset=utf-8' ); header( 'Content-Disposition: attachment; filename=harborcache-analytics.csv' ); echo Analytics::csv( Core\Metrics::get( Analytics::window( $input['window'] ?? 7200 ), 1000 ) ); exit; } // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Numeric CSV generated internally.
@@ -598,6 +623,18 @@ final class Console {
 				}
 				wp_safe_redirect( self::url( 'connection' ) ); exit;
 			}
+			if ( 'flush-selected-site' === $operation ) {
+				$raw_id  = $input['site'] ?? '';
+				$site_id = is_string( $raw_id ) ? filter_var( $raw_id, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) ) : false;
+				$site    = null;
+				if ( is_multisite() && self::can_manage_network() && $site_id && (string) $site_id === $raw_id ) {
+					$site = get_site( $site_id );
+				}
+				if ( ! $site || (int) $site->network_id !== get_current_network_id() || $site->deleted || $site->archived || $site->spam ) {
+					throw new \InvalidArgumentException( esc_html__( 'Enter the ID of an active site in this network.', 'harborcache-object-cache-with-redis' ) );
+				}
+				$operation = 'flush-site';
+			}
 			$result = 'save' === $operation ? self::save_config( $input ) : self::execute( $operation, array( 'group' => sanitize_text_field( $input['group'] ?? '' ), 'site' => absint( $input['site'] ?? 0 ) ) );
 			if ( false === $result ) { throw new \RuntimeException( esc_html__( 'The operation did not succeed.', 'harborcache-object-cache-with-redis' ) ); }
 			if ( is_array( $result ) && isset( $result['probe'] ) ) {
@@ -608,6 +645,9 @@ final class Console {
 						? sprintf( /* translators: %s: elapsed time in milliseconds. */ __( 'Settings saved. The saved connection answered in %s ms.', 'harborcache-object-cache-with-redis' ), number_format_i18n( (float) $probe['elapsed_ms'], 1 ) )
 						: sprintf( /* translators: %s: reason the connection failed. */ __( 'Settings saved, but the connection failed: %s', 'harborcache-object-cache-with-redis' ), $probe['message'] )
 				);
+			} elseif ( isset( $site_id ) ) {
+				/* translators: %d: WordPress site ID. */
+				self::set_notice( 'success', sprintf( __( 'Cleared the local cache for site %d. Global groups were kept.', 'harborcache-object-cache-with-redis' ), $site_id ) );
 			} else {
 				self::set_notice( 'success', self::success_message( $operation ) );
 			}
@@ -650,7 +690,14 @@ final class Console {
 		if ( 'options' === $name ) { foreach ( array( 'password', 'username', 'host', 'path', 'cluster', 'servers', 'sentinels', 'tls_options', 'logger', 'tracer', 'connector', 'cache' ) as $private ) { unset( $config[ $private ] ); } return $config; }
 		$cache = self::cache();
 		if ( ! $cache || ! $cache->redis_status() ) { return array(); }
-		if ( 'groups' === $name ) { return $cache->ch_groups(); }
+		if ( 'groups' === $name ) {
+			$groups = $cache->ch_groups();
+			if ( self::can_manage_network() ) { return $groups; }
+			$current = 'site-' . get_current_blog_id();
+			return array_values( array_filter( $groups, static function ( $row ) use ( $current ) {
+				return 'global' === $row['scope'] || $current === $row['scope'];
+			} ) );
+		}
 		if ( 'capacity' === $name ) { return $cache->storage_summary(); }
 		if ( 'analytics' === $name ) { return Core\Metrics::get( $config['analytics']['retention'], 1000 ); }
 		if ( 'latency' === $name ) { $start = microtime( true ); $cache->ch_command( array( 'PING' ) ); return array( 'milliseconds' => round( ( microtime( true ) - $start ) * 1000, 3 ) ); }
@@ -839,7 +886,7 @@ final class Console {
 	private static function button( $operation, $label, $primary = false, $group = '', $confirm = '', $server_confirm = false ) {
 		if ( 0 === strpos( $operation, 'flush' ) && 'flush-runtime' !== $operation ) {
 			if ( 'flush-group' === $operation ) {
-				$confirm = sprintf( /* translators: %s: cache group name. */ __( 'Clear the "%s" group on this site? Cached entries will be rebuilt.', 'harborcache-object-cache-with-redis' ), $group );
+				$confirm = sprintf( /* translators: %s: cache group name. */ __( 'Clear the "%s" group in the scope shown in this row? Cached entries will be rebuilt.', 'harborcache-object-cache-with-redis' ), $group );
 			} elseif ( 'flush-global' === $operation ) {
 				$confirm = __( 'Clear all global cache groups for this network? Cached entries will be rebuilt.', 'harborcache-object-cache-with-redis' );
 			} else {
@@ -962,6 +1009,18 @@ final class Console {
 			if ( $config['query_maintenance'] ) { self::button( 'query-maintenance', __( 'Recycle query cache batch', 'harborcache-object-cache-with-redis' ) ); }
 			echo '</div></section>';
 
+			if ( is_multisite() && self::can_manage_network() ) {
+				echo '<section class="ch-panel"><h3>' . esc_html__( 'Clear one site', 'harborcache-object-cache-with-redis' ) . '</h3>';
+				echo '<p id="ch-site-help">' . esc_html__( 'Find the ID under Network Admin → Sites. Other sites and global cache groups keep their entries.', 'harborcache-object-cache-with-redis' ) . '</p>';
+				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ch-actions" id="ch-clear-site">';
+				wp_nonce_field( 'harborcache_action' );
+				echo '<input type="hidden" name="action" value="harborcache_action"><input type="hidden" name="operation" value="flush-selected-site">';
+				echo '<label for="ch-site-id">' . esc_html__( 'Site ID', 'harborcache-object-cache-with-redis' ) . '</label>';
+				echo '<input type="number" class="small-text" id="ch-site-id" name="site" min="1" required aria-describedby="ch-site-help">';
+				/* translators: %d: WordPress site ID entered in the form. */
+				echo '<button type="submit" class="button" data-site-confirm="' . esc_attr__( 'Clear the local cache for site %d only?', 'harborcache-object-cache-with-redis' ) . '">' . esc_html__( 'Clear site cache', 'harborcache-object-cache-with-redis' ) . '</button></form></section>';
+			}
+
 			$groups = self::read( 'groups' );
 			$group_total = count( $groups );
 			if ( $group_total > 100 ) { $groups = array_slice( $groups, 0, 100 ); }
@@ -970,7 +1029,16 @@ final class Console {
 				echo '<div class="ch-empty"><p>' . esc_html__( 'No cache groups have been written yet. Browse the site, then return here.', 'harborcache-object-cache-with-redis' ) . '</p></div>';
 			} else {
 				echo '<div class="ch-table-scroll"><table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Group', 'harborcache-object-cache-with-redis' ) . '</th><th scope="col">' . esc_html__( 'Scope', 'harborcache-object-cache-with-redis' ) . '</th><th scope="col">' . esc_html__( 'Action', 'harborcache-object-cache-with-redis' ) . '</th></tr></thead><tbody>';
-				foreach ( $groups as $row ) { echo '<tr><td><code>' . esc_html( $row['group'] ) . '</code></td><td>' . esc_html( $row['scope'] ) . '</td><td>'; self::button( 'flush-group', __( 'Clear this group', 'harborcache-object-cache-with-redis' ), false, $row['group'] ); self::group_probe_form( $row ); echo '</td></tr>'; }
+				foreach ( $groups as $row ) {
+					echo '<tr><td><code>' . esc_html( $row['group'] ) . '</code></td><td>' . esc_html( $row['scope'] ) . '</td><td>';
+					// Group clears use the current blog. Only inspection accepts a different site's scope.
+					$local = ( 'site-' . get_current_blog_id() ) === $row['scope'];
+					if ( 'full' !== $config['group_flush'] && ( $local || ( 'global' === $row['scope'] && self::can_manage_network() ) ) ) {
+						self::button( 'flush-group', __( 'Clear this group', 'harborcache-object-cache-with-redis' ), false, $row['group'] );
+					}
+					self::group_probe_form( $row );
+					echo '</td></tr>';
+				}
 				echo '</tbody></table></div>';
 				if ( $group_total > count( $groups ) ) {
 					echo '<p class="description">' . esc_html( sprintf(
